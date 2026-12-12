@@ -1,0 +1,6 @@
+{
+  "name": "Senda M&E",
+  "description": "Plataforma móvil offline-first de seguimiento y evaluación (M&E), marco lógico, ética de distribución, gestión financiera ONG y seguridad para proyectos sociales.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
