@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.AlertEntity
 import com.example.data.AppealEntity
 import com.example.data.AuditLogEntity
+import com.example.data.AtlasWorkspaceEntity
+import com.example.data.AtlasWorkspaceState
 import com.example.data.BudgetAllocationEntity
 import com.example.data.ConflictPolicy
 import com.example.data.ConsentEntity
@@ -44,18 +46,16 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 enum class MainTab(val title: String) {
-    IMPACTO("Impacto"),
-    INDICADORES("Indicadores"),
-    CAMPO("Campo"),
+    IMPACTO("Proyectos"),
+    MARKETING("Marketing"),
     FINANZAS("Finanzas"),
-    SEGURIDAD("Seguridad"),
+    IDI("I+D+i"),
 }
 
 enum class ImpactSubSection(val label: String) {
-    ETICA("Ética y Política"),
-    CAUSALIDAD("Causalidad"),
-    MARCO_LOGICO("Marco y E-R"),
-    REQUISITOS("Plataforma"),
+    ATLAS("Guía Atlas"),
+    MARCO_CAUSALIDAD("Marco y Causalidad"),
+    ETICA("Ética"),
 }
 
 enum class FieldSubSection(val label: String) {
@@ -167,6 +167,22 @@ class SendaViewModel(application: Application) : AndroidViewModel(application) {
     val pendingOutboxCount: StateFlow<Int> = syncOutbox
         .map { list -> list.count { it.status != SyncStatus.SYNCED } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val activeAtlasState: StateFlow<AtlasWorkspaceState?> = combine(activeProjectId, projects) { pid, list ->
+        if (pid == null) null else list.firstOrNull { it.id == pid }
+    }.flatMapLatest { project ->
+        if (project == null) {
+            flowOf(null)
+        } else {
+            repository.observeAtlasWorkspace(project.id).map { entity ->
+                if (entity == null) {
+                    AtlasWorkspaceState.emptyForProject(project)
+                } else {
+                    AtlasWorkspaceState.fromJsonString(entity.payloadJson, project)
+                }
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _isOfflineMode = MutableStateFlow(true)
     val isOfflineMode: StateFlow<Boolean> = _isOfflineMode.asStateFlow()
@@ -1144,6 +1160,153 @@ class SendaViewModel(application: Application) : AndroidViewModel(application) {
             )
             _statusBannerMessage.value = "Libro '$fileName' ($sheetCount pestañas) archivado en Documentos."
         }
+    }
+
+    fun updateAtlasWorkspace(transform: (AtlasWorkspaceState) -> AtlasWorkspaceState) {
+        val orgId = activeOrgId.value ?: return
+        val projectId = activeProjectId.value ?: return
+        val current = activeAtlasState.value ?: return
+        val updated = transform(current)
+        viewModelScope.launch {
+            repository.saveAtlasWorkspace(orgId, projectId, updated.toJsonString())
+        }
+    }
+
+    fun resetAtlasWorkspace() {
+        val orgId = activeOrgId.value ?: return
+        val projectId = activeProjectId.value ?: return
+        val role = _activeRole.value
+        viewModelScope.launch {
+            repository.resetAtlasWorkspace(orgId, projectId, actorNameForRole(role), role.label)
+            _statusBannerMessage.value = "Guía Atlas del proyecto restablecida."
+        }
+    }
+
+    fun syncAtlasToLogicalFramework() {
+        val orgId = activeOrgId.value ?: return
+        val projectId = activeProjectId.value ?: return
+        val atlas = activeAtlasState.value ?: return
+        val role = _activeRole.value
+        val existingCodes = logicalNodes.value.map { it.code.uppercase() }.toSet()
+        viewModelScope.launch {
+            var created = 0
+            if (atlas.finObjective.isNotBlank() && "FIN-01" !in existingCodes) {
+                repository.createLogicalNode(
+                    orgId = orgId,
+                    projectId = projectId,
+                    level = "META",
+                    code = "FIN-01",
+                    parentCode = null,
+                    description = atlas.finObjective,
+                    verificationMeans = "Estadística oficial / ex post",
+                    assumptions = "Estabilidad de red territorial",
+                    assumptionStatus = "VIGENTE",
+                    actor = actorNameForRole(role),
+                    roleLabel = role.label,
+                )
+                created++
+            }
+            if (atlas.smartObjective.isNotBlank() && "PROP-01" !in existingCodes) {
+                repository.createLogicalNode(
+                    orgId = orgId,
+                    projectId = projectId,
+                    level = "PROPOSITO",
+                    code = "PROP-01",
+                    parentCode = "FIN-01",
+                    description = atlas.smartObjective,
+                    verificationMeans = atlas.verificationMethod.ifBlank { "Censo y registros de proyecto" },
+                    assumptions = atlas.baselineNote.ifBlank { "Adherencia de participantes" },
+                    assumptionStatus = "VIGENTE",
+                    actor = actorNameForRole(role),
+                    roleLabel = role.label,
+                )
+                created++
+            }
+            atlas.components.forEachIndexed { idx, comp ->
+                val code = "R-${idx + 1}"
+                if (comp.isNotBlank() && code !in existingCodes) {
+                    repository.createLogicalNode(
+                        orgId = orgId,
+                        projectId = projectId,
+                        level = "RESULTADO",
+                        code = code,
+                        parentCode = "PROP-01",
+                        description = comp,
+                        verificationMeans = "Actas, listados y evaluación CCT",
+                        assumptions = "Disponibilidad de espacios y equipo",
+                        assumptionStatus = "VIGENTE",
+                        actor = actorNameForRole(role),
+                        roleLabel = role.label,
+                    )
+                    created++
+                }
+            }
+            _statusBannerMessage.value = if (created > 0) {
+                "$created nodo(s) sincronizados desde Atlas al Marco Lógico."
+            } else {
+                "Completa Fin, Propósito SMART o Componentes en Atlas (o ya existen en Marco Lógico)."
+            }
+        }
+    }
+
+    fun pullLogicalFrameworkIntoAtlas() {
+        val nodes = logicalNodes.value
+        val atlas = activeAtlasState.value ?: return
+        if (nodes.isEmpty()) {
+            _statusBannerMessage.value = "No hay nodos en el Marco Lógico del proyecto aún."
+            return
+        }
+        val meta = nodes.firstOrNull { it.level == "META" }?.description
+        val prop = nodes.firstOrNull { it.level == "PROPOSITO" }
+        val results = nodes.filter { it.level == "RESULTADO" }.map { it.description }
+        val acts = nodes.filter { it.level == "ACTIVIDAD" }.map { it.description }
+        updateAtlasWorkspace { curr ->
+            curr.copy(
+                finObjective = meta ?: curr.finObjective,
+                smartObjective = prop?.description ?: curr.smartObjective,
+                verificationMethod = prop?.verificationMeans ?: curr.verificationMethod,
+                components = if (results.isNotEmpty()) results else curr.components,
+                activitiesSummary = if (acts.isNotEmpty()) acts else curr.activitiesSummary,
+            )
+        }
+        _statusBannerMessage.value = "Marco Lógico del proyecto importado a la Guía Atlas."
+    }
+
+    fun syncAtlasActivitiesToFinance(grantId: String) {
+        val orgId = activeOrgId.value ?: return
+        val atlas = activeAtlasState.value ?: return
+        val role = _activeRole.value
+        if (!role.canRegisterExpense && !role.canApproveFinance) {
+            _statusBannerMessage.value = "RBAC: ${role.label} no puede transferir partidas a Finanzas."
+            return
+        }
+        if (atlas.activityItems.isEmpty()) {
+            _statusBannerMessage.value = "Añade primero actividades presupuestadas en el Área 02."
+            return
+        }
+        viewModelScope.launch {
+            var added = 0
+            atlas.activityItems.forEach { item ->
+                if (item.totalCost > 0.0) {
+                    repository.createBudgetAllocation(
+                        orgId = orgId,
+                        grantId = grantId,
+                        phase = item.resultGroup,
+                        costCategory = "MATERIAL",
+                        description = "${item.activity} (${item.quantity} ${item.unit})",
+                        plannedAmount = item.totalCost,
+                        actor = actorNameForRole(role),
+                        roleLabel = role.label,
+                    )
+                    added++
+                }
+            }
+            _statusBannerMessage.value = "$added partida(s) transferida(s) desde Atlas a Finanzas."
+        }
+    }
+
+    fun notifyBanner(message: String) {
+        _statusBannerMessage.value = message
     }
 
     private fun actorNameForRole(role: UserRole): String = when (role) {

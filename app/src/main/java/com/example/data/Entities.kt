@@ -334,3 +334,12 @@ data class AuditLogEntity(
     val target: String,
     val integrityHash: String,
 )
+
+@Entity(tableName = "atlas_workspaces")
+data class AtlasWorkspaceEntity(
+    @PrimaryKey val projectId: String,
+    val organizationId: String,
+    val payloadJson: String,
+    val updatedAt: Long,
+)
+

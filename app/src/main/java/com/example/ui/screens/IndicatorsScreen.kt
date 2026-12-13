@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -71,7 +69,7 @@ import com.example.ui.theme.WarmTerracotta
 import kotlin.math.roundToInt
 
 @Composable
-fun IndicatorsScreen(
+fun IndicatorsBoardSection(
     hasActiveOrg: Boolean,
     indicators: List<IndicatorEntity>,
     measurements: List<MeasurementEntity>,
@@ -114,79 +112,75 @@ fun IndicatorsScreen(
     }
     val openAlerts = remember(alerts) { alerts.filter { !it.isResolved } }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    SectionHeader(
-                        eyebrow = "Indicadores SMART (#4) y Flujo (#10)",
-                        title = "Tablero, Frescura y Alertas",
-                        subtitle = "Un indicador solo pasa a Activo si tiene fórmula, línea base, meta, fuente, responsable y regla de decisión.",
-                    )
+        // Header & Actions
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                SectionHeader(
+                    eyebrow = "Indicadores SMART (#4)",
+                    title = "Tablero y Mediciones",
+                    subtitle = "Fórmula, línea base, meta, responsable y alertas de umbral.",
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = onOpenXlsxPicker,
+                    modifier = Modifier.testTag("open_xlsx_indicators_btn"),
+                ) {
+                    Icon(Icons.Filled.TableView, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(".xlsx")
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(
-                        onClick = onOpenXlsxPicker,
-                        modifier = Modifier.testTag("open_xlsx_indicators_btn"),
-                    ) {
-                        Icon(Icons.Filled.TableView, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(".xlsx")
-                    }
-                    Button(
-                        onClick = { showCreateDialog = true },
-                        enabled = hasActiveOrg,
-                        modifier = Modifier.testTag("open_create_indicator_btn"),
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Indicador")
-                    }
+                Button(
+                    onClick = { showCreateDialog = true },
+                    enabled = hasActiveOrg,
+                    modifier = Modifier.testTag("open_create_indicator_btn"),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Indicador")
                 }
             }
         }
 
         // Active Alerts Queue
         if (openAlerts.isNotEmpty()) {
-            item {
-                SendaCard(containerColor = CrimsonSoft.copy(alpha = 0.45f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = CrimsonError)
+            SendaCard(containerColor = CrimsonSoft.copy(alpha = 0.45f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = CrimsonError)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Alertas de Umbral Activas (${openAlerts.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = CrimsonError,
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                openAlerts.forEach { al ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(text = al.message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Alertas de Umbral Activas (${openAlerts.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = CrimsonError,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    openAlerts.forEach { al ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(text = al.message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            OutlinedButton(onClick = { resolvingAlert = al }) {
-                                Text("Decidir")
-                            }
+                        OutlinedButton(onClick = { resolvingAlert = al }) {
+                            Text("Decidir")
                         }
                     }
                 }
             }
         }
 
-        // Dynamic Real-Data Reporting Cadence Card
-        item {
+        // Cadence chart only shown once indicators exist
+        if (indicators.isNotEmpty()) {
             SendaCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -206,58 +200,46 @@ fun IndicatorsScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                if (indicators.isEmpty()) {
-                    Text(
-                        text = if (hasActiveOrg) {
-                            "Sin indicadores todavía. Crea indicadores SMART para ver la frescura del dato y su tendencia."
-                        } else {
-                            "Crea una organización en 'Impacto' para configurar tus indicadores."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    val actualRatios = indicators.map { (it.currentValue / it.targetValue).toFloat().coerceIn(0f, 1f) }
-                    val targetRatios = indicators.map { 1.0f }
-                    val labels = indicators.map { it.logicalNodeCode.ifBlank { it.type.label.take(4) } }
-                    CadenceTrendChart(actualRatios, targetRatios, labels)
-                }
+                val actualRatios = indicators.map { (it.currentValue / it.targetValue).toFloat().coerceIn(0f, 1f) }
+                val targetRatios = indicators.map { 1.0f }
+                val labels = indicators.map { it.logicalNodeCode.ifBlank { it.type.label.take(4) } }
+                CadenceTrendChart(actualRatios, targetRatios, labels)
             }
         }
 
         // Type Filters
-        item {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = selectedFilter == null,
+                onClick = { onSelectFilter(null) },
+                label = { Text("Todos (${indicators.size})") },
+            )
+            IndicatorType.entries.forEach { type ->
                 FilterChip(
-                    selected = selectedFilter == null,
-                    onClick = { onSelectFilter(null) },
-                    label = { Text("Todos (${indicators.size})") },
+                    selected = selectedFilter == type,
+                    onClick = { onSelectFilter(if (selectedFilter == type) null else type) },
+                    label = { Text(type.label) },
                 )
-                IndicatorType.entries.forEach { type ->
-                    FilterChip(
-                        selected = selectedFilter == type,
-                        onClick = { onSelectFilter(if (selectedFilter == type) null else type) },
-                        label = { Text(type.label) },
-                    )
-                }
             }
         }
 
         if (filtered.isEmpty()) {
-            item {
-                SendaCard {
-                    Text(
-                        text = "No hay indicadores en esta vista. Usa '+ Indicador' para definir fórmula, línea base, meta, Data Owner, suplente y umbrales.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            SendaCard {
+                Text(
+                    text = if (hasActiveOrg) {
+                        "No hay indicadores en esta vista. Usa '+ Indicador' para definir fórmula, línea base, meta, Data Owner y umbrales."
+                    } else {
+                        "Crea primero una organización arriba para configurar indicadores SMART."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         } else {
-            items(filtered, key = { it.id }) { indicator ->
+            filtered.forEach { indicator ->
                 val indMeasurements = measurements.filter { it.indicatorId == indicator.id }
                 IndicatorSmartCard(
                     indicator = indicator,

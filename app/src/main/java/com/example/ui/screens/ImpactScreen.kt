@@ -33,10 +33,8 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Schema
-import androidx.compose.material.icons.filled.TableView
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -48,11 +46,14 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,17 +65,25 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.AtlasWorkspaceState
+import com.example.data.BudgetAllocationEntity
 import com.example.data.EthicsFramework
+import com.example.data.ExpenseEntity
+import com.example.data.FieldRecordEntity
+import com.example.data.GrantEntity
 import com.example.data.IndicatorEntity
 import com.example.data.IndicatorType
 import com.example.data.LogicalNodeEntity
 import com.example.data.OrganizationEntity
+import com.example.data.ParsedWorkbook
 import com.example.data.PolicyVersionEntity
 import com.example.data.ProjectEntity
+import com.example.data.SecurityControlEntity
 import com.example.ui.ImpactSubSection
-import com.example.ui.components.EasyReadManualCard
+import com.example.ui.components.AtlasGuideSection
 import com.example.ui.components.KeyMetricPill
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SendaCard
@@ -98,9 +107,13 @@ fun ImpactScreen(
     policyVersions: List<PolicyVersionEntity>,
     logicalNodes: List<LogicalNodeEntity>,
     indicators: List<IndicatorEntity>,
-    fieldRecordCount: Int,
+    fieldRecords: List<FieldRecordEntity>,
     outboxCount: Int,
-    grantCount: Int,
+    grants: List<GrantEntity>,
+    budgetAllocations: List<BudgetAllocationEntity>,
+    expenses: List<ExpenseEntity>,
+    securityControls: List<SecurityControlEntity>,
+    atlasState: AtlasWorkspaceState?,
     ethicsFramework: EthicsFramework,
     needWeight: Float,
     barrierWeight: Float,
@@ -126,10 +139,17 @@ fun ImpactScreen(
     onSelectEthics: (EthicsFramework) -> Unit,
     onWeightsChange: (Float, Float) -> Unit,
     onSavePolicyVersion: (Int, Double, String) -> Unit,
-    onOpenXlsxPicker: () -> Unit,
-    onOpenBundledWorkbook: () -> Unit,
+    onUpdateAtlas: ((AtlasWorkspaceState) -> AtlasWorkspaceState) -> Unit,
+    onResetAtlas: () -> Unit,
+    onSyncAtlasToLogicalFramework: () -> Unit,
+    onPullLogicalFrameworkIntoAtlas: () -> Unit,
+    onSyncAtlasActivitiesToFinance: (String) -> Unit,
+    onOpenWorkbookInViewer: (ParsedWorkbook) -> Unit,
+    onOpenLibrary: () -> Unit,
+    onNotify: (String) -> Unit,
 ) {
-    var activeSubSection by remember { mutableStateOf(ImpactSubSection.ETICA) }
+    var activeSubSection by rememberSaveable { mutableStateOf(ImpactSubSection.ATLAS) }
+    var marcoMode by rememberSaveable { mutableIntStateOf(0) } // 0 = Marco Lógico, 1 = Cadena Causal
     var showCreateOrgDialog by remember { mutableStateOf(false) }
     var showCreateProjectDialog by remember { mutableStateOf(false) }
     var showCreateNodeDialog by remember { mutableStateOf(false) }
@@ -145,12 +165,12 @@ fun ImpactScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Hero banner
+        // Compact Hero Banner
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(152.dp)
+                    .height(124.dp)
                     .clip(MaterialTheme.shapes.large),
             ) {
                 Image(
@@ -172,145 +192,129 @@ fun ImpactScreen(
                 ) {
                     Column {
                         StatusBadge(
-                            text = if (activeOrg == null) "MULTI-ORGANIZACIÓN · SIN DATOS" else "ORG: ${activeOrg.name.uppercase()}",
+                            text = if (activeOrg == null) "ESPACIO DE TRABAJO" else "ORG: ${activeOrg.name.uppercase()}",
                             backgroundColor = Color.White.copy(alpha = 0.2f),
                             contentColor = Color.White,
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = selectedProject?.name ?: if (activeOrg == null) "Crea una organización para comenzar" else "Crea un proyecto en ${activeOrg.name}",
-                            style = MaterialTheme.typography.headlineMedium,
+                            text = selectedProject?.name ?: if (activeOrg == null) "Senda M&E · Proyectos Sociales" else "Añade tu primer proyecto",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
                             color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = if (selectedProject != null) {
-                                "${selectedProject.code} · ${selectedProject.region} · Cobertura ${selectedProject.currentCoveragePct}% (piso ${selectedProject.coverageFloorPct}%)"
+                                "${selectedProject.code} · ${selectedProject.region} · Cobertura ${selectedProject.currentCoveragePct}%"
                             } else {
-                                "Aislamiento multi-organización · Necesidad y barreras separadas"
+                                "Guía Atlas de 6 áreas conectada a tus proyectos y Excel"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
         }
 
-        // Libro de 18 hojas y carga Excel — visible arriba en portada
+        // Unified Organization & Project Context Card
         item {
-            SendaCard(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            SendaCard {
+                if (activeOrg == null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Apartment, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Empieza creando tu organización", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Text(
-                                text = "Libro de Especificación (18 hojas)",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = "Consulta todas las pestañas en tarjetas adaptadas al móvil o importa tus datos.",
+                                "Cada organización mantiene separados sus proyectos, su Guía Atlas y sus finanzas.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Button(
-                    onClick = onOpenBundledWorkbook,
-                    modifier = Modifier.fillMaxWidth().testTag("open_bundled_portada_btn"),
-                ) {
-                    Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Ver libro de 18 hojas en móvil")
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                OutlinedButton(
-                    onClick = onOpenXlsxPicker,
-                    modifier = Modifier.fillMaxWidth().testTag("open_xlsx_portada_btn"),
-                ) {
-                    Icon(Icons.Filled.TableView, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Cargar otro Excel (.xlsx / .csv) o Pegar")
-                }
-            }
-        }
-
-        // Manual de instrucciones en Lectura Fácil en la portada
-        item {
-            EasyReadManualCard()
-        }
-
-        // Organization Selector & Creation (Spec 3.6)
-        item {
-            SendaCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Apartment, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "Organización (${organizations.size})", style = MaterialTheme.typography.titleMedium)
-                    }
-                    OutlinedButton(
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
                         onClick = { showCreateOrgDialog = true },
-                        modifier = Modifier.testTag("open_create_org_btn"),
+                        modifier = Modifier.fillMaxWidth().testTag("open_create_org_btn"),
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Org")
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Crear Organización")
                     }
-                }
-                if (organizations.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
+                    TextButton(
+                        onClick = onOpenLibrary,
+                        modifier = Modifier.fillMaxWidth().testTag("open_library_welcome_btn"),
+                    ) {
+                        Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Ver manual en lectura fácil o libro Excel (18 hojas)")
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Organización", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(
+                            onClick = { showCreateOrgDialog = true },
+                            modifier = Modifier.testTag("open_create_org_btn"),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Nueva Org")
+                        }
+                    }
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         organizations.forEach { org ->
                             FilterChip(
-                                selected = org.id == activeOrg?.id,
+                                selected = org.id == activeOrg.id,
                                 onClick = { onSelectOrg(org.id) },
                                 label = { Text("${org.name} (${org.sector})") },
                             )
                         }
                     }
-                }
-            }
-        }
 
-        // Project Portfolio Selector
-        if (activeOrg != null) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                    )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Cartera de Proyectos (${projects.size})",
-                            style = MaterialTheme.typography.titleSmall,
+                            text = "Proyectos (${projects.size})",
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Button(
+                        TextButton(
                             onClick = { showCreateProjectDialog = true },
                             modifier = Modifier.testTag("open_create_project_btn"),
                         ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Nuevo Proyecto")
                         }
                     }
-                    if (projects.isNotEmpty()) {
+                    if (projects.isEmpty()) {
+                        Text(
+                            text = "Aún no hay proyectos. Añade uno para activar su Guía Atlas personalizada.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -333,36 +337,152 @@ fun ImpactScreen(
             }
         }
 
-        // Sub-section selector
+        // Clean 3-tab selector (fits cleanly across phone screen)
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                ImpactSubSection.entries.forEach { sub ->
-                    val selected = sub == activeSubSection
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { activeSubSection = sub }
-                            .testTag("impact_sub_${sub.name.lowercase()}"),
-                    ) {
-                        Text(
-                            text = sub.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    ImpactSubSection.entries.forEach { sub ->
+                        val selected = sub == activeSubSection
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                            shadowElevation = if (selected) 1.dp else 0.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { activeSubSection = sub }
+                                .testTag("impact_sub_${sub.name.lowercase()}"),
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = sub.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
         when (activeSubSection) {
+            ImpactSubSection.ATLAS -> {
+                item {
+                    AtlasGuideSection(
+                        project = selectedProject,
+                        atlasState = atlasState,
+                        logicalNodes = logicalNodes,
+                        indicators = projectIndicators,
+                        grants = grants,
+                        budgetAllocations = budgetAllocations,
+                        expenses = expenses,
+                        fieldRecords = fieldRecords,
+                        securityControls = securityControls,
+                        onRequestCreateProject = {
+                            if (activeOrg == null) showCreateOrgDialog = true else showCreateProjectDialog = true
+                        },
+                        onUpdateAtlas = onUpdateAtlas,
+                        onResetAtlas = onResetAtlas,
+                        onSyncToLogicalFramework = onSyncAtlasToLogicalFramework,
+                        onPullFromLogicalFramework = onPullLogicalFrameworkIntoAtlas,
+                        onSyncActivitiesToFinance = onSyncAtlasActivitiesToFinance,
+                        onOpenWorkbookInViewer = onOpenWorkbookInViewer,
+                        onNotify = onNotify,
+                    )
+                }
+            }
+
+            ImpactSubSection.MARCO_CAUSALIDAD -> {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(
+                            selected = marcoMode == 0,
+                            onClick = { marcoMode = 0 },
+                            label = { Text("Marco (${logicalNodes.size})") },
+                        )
+                        FilterChip(
+                            selected = marcoMode == 1,
+                            onClick = { marcoMode = 1 },
+                            label = { Text("Causalidad") },
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        if (marcoMode == 0) {
+                            OutlinedButton(
+                                onClick = { showCreateNodeDialog = true },
+                                enabled = selectedProject != null,
+                                modifier = Modifier.testTag("open_create_node_btn"),
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Nodo")
+                            }
+                        }
+                    }
+                }
+
+                if (marcoMode == 0) {
+                    if (logicalNodes.isEmpty()) {
+                        item {
+                            SendaCard {
+                                Text(
+                                    text = if (selectedProject == null) {
+                                        "Crea una organización y un proyecto para definir su Marco Lógico."
+                                    } else {
+                                        "Sin nodos en '${selectedProject.name}'. Usa '+ Nodo' o sincroniza desde la Guía Atlas."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    } else {
+                        items(logicalNodes, key = { it.id }) { node ->
+                            LogicalNodeCard(node = node)
+                        }
+                    }
+                    item {
+                        EntityRelationshipSchemaCard(
+                            orgCount = organizations.size,
+                            projectCount = projects.size,
+                            nodeCount = logicalNodes.size,
+                            indicatorCount = indicators.size,
+                            recordCount = fieldRecords.size,
+                            outboxCount = outboxCount,
+                            grantCount = grants.size,
+                        )
+                    }
+                } else {
+                    item {
+                        CausalChainSection(
+                            project = selectedProject,
+                            logicalNodes = logicalNodes,
+                            indicators = projectIndicators,
+                        )
+                    }
+                }
+            }
+
             ImpactSubSection.ETICA -> {
                 item {
                     EthicsAndPolicySection(
@@ -376,85 +496,6 @@ fun ImpactScreen(
                         onWeightsChange = onWeightsChange,
                         onSavePolicyVersion = onSavePolicyVersion,
                         onRequestCreateProject = { showCreateProjectDialog = true },
-                    )
-                }
-            }
-
-            ImpactSubSection.CAUSALIDAD -> {
-                item {
-                    CausalChainSection(
-                        project = selectedProject,
-                        logicalNodes = logicalNodes,
-                        indicators = projectIndicators,
-                    )
-                }
-            }
-
-            ImpactSubSection.MARCO_LOGICO -> {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            SectionHeader(
-                                eyebrow = "Modelo de Datos (#3)",
-                                title = "Marco Lógico y Esquema E-R",
-                                subtitle = "Jerarquía Meta → Propósito → Resultado → Actividad y supuestos.",
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { showCreateNodeDialog = true },
-                            enabled = selectedProject != null,
-                            modifier = Modifier.testTag("open_create_node_btn"),
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Nodo")
-                        }
-                    }
-                }
-                if (logicalNodes.isEmpty()) {
-                    item {
-                        SendaCard {
-                            Text(
-                                text = if (selectedProject == null) {
-                                    "Crea una organización y un proyecto para definir su Marco Lógico."
-                                } else {
-                                    "Sin nodos en '${selectedProject.name}'. Usa '+ Nodo' para añadir Meta, Propósito, Resultados, Actividades y Supuestos."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                } else {
-                    items(logicalNodes, key = { it.id }) { node ->
-                        LogicalNodeCard(node = node)
-                    }
-                }
-                item {
-                    EntityRelationshipSchemaCard(
-                        orgCount = organizations.size,
-                        projectCount = projects.size,
-                        nodeCount = logicalNodes.size,
-                        indicatorCount = indicators.size,
-                        recordCount = fieldRecordCount,
-                        outboxCount = outboxCount,
-                        grantCount = grantCount,
-                    )
-                }
-            }
-
-            ImpactSubSection.REQUISITOS -> {
-                item {
-                    FunctionalCoverageSection(
-                        orgCount = organizations.size,
-                        projectCount = projects.size,
-                        indicatorCount = indicators.size,
-                        recordCount = fieldRecordCount,
-                        grantCount = grantCount,
                     )
                 }
             }
@@ -816,36 +857,6 @@ private fun EntityRelationshipSchemaCard(
             "Proyecto 1 ──< N Subvencion [$grantCount] 1 ──< N LineaPresupuesto / Gasto",
         ).forEach { rel ->
             Text(text = rel, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 2.dp))
-        }
-    }
-}
-
-@Composable
-private fun FunctionalCoverageSection(
-    orgCount: Int,
-    projectCount: Int,
-    indicatorCount: Int,
-    recordCount: Int,
-    grantCount: Int,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionHeader(
-            eyebrow = "Especificación Funcional (#5)",
-            title = "Estado de Tu Plataforma",
-            subtitle = "Conteo en vivo de entidades en Room para la organización activa.",
-        )
-        listOf(
-            "CAR · Cartera Multi-Org" to "$orgCount org(s), $projectCount proyecto(s)",
-            "FOR · Formularios Dinámicos" to "$recordCount captura(s) en SSOT local",
-            "TAB · Tableros e Indicadores" to "$indicatorCount indicador(es) configurados",
-            "FIN · Finanzas ONG" to "$grantCount subvención(es) con 5 saldos",
-        ).forEach { (k, v) ->
-            SendaCard {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(text = k, style = MaterialTheme.typography.titleSmall)
-                    Text(text = v, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                }
-            }
         }
     }
 }

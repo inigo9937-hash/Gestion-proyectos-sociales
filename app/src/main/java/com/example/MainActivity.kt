@@ -21,17 +21,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.Assessment
-import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -59,18 +55,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.ParsedWorkbook
+import com.example.data.XlsxWorkbookExporter
 import com.example.data.XlsxWorkbookParser
 import com.example.ui.MainTab
 import com.example.ui.SendaViewModel
+import com.example.ui.components.LibrarySheetDialog
 import com.example.ui.components.SendaTopStatusBar
 import com.example.ui.components.WorkbookMobileViewerDialog
 import com.example.ui.components.XlsxImportDialog
 import com.example.ui.components.XlsxLoaderDialog
-import com.example.ui.screens.FieldScreen
 import com.example.ui.screens.FinanceScreen
 import com.example.ui.screens.ImpactScreen
-import com.example.ui.screens.IndicatorsScreen
-import com.example.ui.screens.SecurityScreen
+import com.example.ui.screens.InnovationAndEvalScreen
+import com.example.ui.screens.MarketingScreen
+import com.example.ui.screens.SecuritySheetDialog
 import com.example.ui.theme.SendaTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -126,10 +124,13 @@ fun SendaAppRoot(viewModel: SendaViewModel = viewModel()) {
     val securityControls by viewModel.securityControls.collectAsStateWithLifecycle()
     val auditLogs by viewModel.auditLogs.collectAsStateWithLifecycle()
     val pendingOutboxCount by viewModel.pendingOutboxCount.collectAsStateWithLifecycle()
+    val atlasState by viewModel.activeAtlasState.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showXlsxLoader by remember { mutableStateOf(false) }
+    var showLibrarySheet by remember { mutableStateOf(false) }
+    var showSecuritySheet by remember { mutableStateOf(false) }
     var viewingWorkbook by remember { mutableStateOf<ParsedWorkbook?>(null) }
     var importTarget by remember { mutableStateOf<Pair<ParsedWorkbook, Int>?>(null) }
 
@@ -171,6 +172,28 @@ fun SendaAppRoot(viewModel: SendaViewModel = viewModel()) {
         }
     }
 
+    val downloadBundledXlsxLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(XlsxWorkbookExporter.XLSX_MIME_TYPE),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val workbook = context.resources.openRawResource(R.raw.plataforma_completa).use { stream ->
+                        XlsxWorkbookParser.parse("plataforma-seguimiento-evaluacion-completo.csv", stream)
+                    }
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        XlsxWorkbookExporter.writeParsedWorkbookAsXlsx(workbook, out)
+                    } ?: error("No se pudo guardar el archivo Excel (.xlsx).")
+                }
+            }.onSuccess {
+                snackbarHostState.showSnackbar("Libro de 18 hojas descargado en formato .xlsx.")
+            }.onFailure { err ->
+                snackbarHostState.showSnackbar(err.message ?: "Error al descargar el libro Excel.")
+            }
+        }
+    }
+
     val openXlsxLoader = {
         showXlsxLoader = true
     }
@@ -203,8 +226,8 @@ fun SendaAppRoot(viewModel: SendaViewModel = viewModel()) {
                     activeRole = activeRole,
                     mfaVerified = mfaVerified,
                     onToggleOffline = viewModel::toggleOfflineMode,
-                    onOpenSecurity = { activeTab = MainTab.SEGURIDAD },
-                    onOpenWorkbook = openBundledWorkbook,
+                    onOpenSecurity = { showSecuritySheet = true },
+                    onOpenWorkbook = { showLibrarySheet = true },
                 )
             },
             bottomBar = {
@@ -268,9 +291,13 @@ fun SendaAppRoot(viewModel: SendaViewModel = viewModel()) {
                                 policyVersions = policyVersions,
                                 logicalNodes = logicalNodes,
                                 indicators = indicators,
-                                fieldRecordCount = fieldRecords.size,
+                                fieldRecords = fieldRecords,
                                 outboxCount = syncOutbox.size,
-                                grantCount = grants.size,
+                                grants = grants,
+                                budgetAllocations = budgetAllocations,
+                                expenses = expenses,
+                                securityControls = securityControls,
+                                atlasState = atlasState,
                                 ethicsFramework = ethicsFramework,
                                 needWeight = needWeight,
                                 barrierWeight = barrierWeight,
@@ -282,52 +309,32 @@ fun SendaAppRoot(viewModel: SendaViewModel = viewModel()) {
                                 onSelectEthics = viewModel::setEthicsFramework,
                                 onWeightsChange = viewModel::setWeights,
                                 onSavePolicyVersion = viewModel::savePolicyVersion,
-                                onOpenXlsxPicker = openXlsxLoader,
-                                onOpenBundledWorkbook = openBundledWorkbook,
+                                onUpdateAtlas = viewModel::updateAtlasWorkspace,
+                                onResetAtlas = viewModel::resetAtlasWorkspace,
+                                onSyncAtlasToLogicalFramework = viewModel::syncAtlasToLogicalFramework,
+                                onPullLogicalFrameworkIntoAtlas = viewModel::pullLogicalFrameworkIntoAtlas,
+                                onSyncAtlasActivitiesToFinance = viewModel::syncAtlasActivitiesToFinance,
+                                onOpenWorkbookInViewer = { wb -> viewingWorkbook = wb },
+                                onOpenLibrary = { showLibrarySheet = true },
+                                onNotify = viewModel::notifyBanner,
                             )
 
-                            MainTab.INDICADORES -> IndicatorsScreen(
-                                hasActiveOrg = activeOrgId != null,
-                                indicators = indicators,
-                                measurements = measurements,
-                                alerts = alerts,
-                                selectedFilter = selectedIndicatorFilter,
-                                onSelectFilter = viewModel::setIndicatorFilter,
-                                onCreateIndicator = viewModel::createIndicator,
-                                onRecordMeasurement = viewModel::recordMeasurement,
-                                onResolveAlert = viewModel::resolveAlert,
-                                onOpenXlsxPicker = openXlsxLoader,
-                            )
-
-                            MainTab.CAMPO -> FieldScreen(
-                                hasActiveOrg = activeOrgId != null,
-                                isOfflineMode = isOfflineMode,
-                                isSyncing = isSyncing,
-                                syncMode = syncMode,
-                                conflictPolicy = conflictPolicy,
-                                indicators = indicators,
-                                formFields = formFields,
-                                fieldRecords = fieldRecords,
-                                consents = consents,
-                                appeals = appeals,
-                                outboxItems = syncOutbox,
-                                documents = documents,
-                                maskName = viewModel::maskBeneficiaryName,
-                                onSubmitRecord = viewModel::submitFieldRecord,
-                                onAddFormField = viewModel::addCustomFormField,
-                                onDeleteFormField = viewModel::deleteFormField,
-                                onRecordConsent = viewModel::recordConsent,
-                                onSubmitAppeal = viewModel::submitAppeal,
-                                onAdvanceAppealStatus = viewModel::advanceAppealStatus,
-                                onRegisterDocument = viewModel::registerDocument,
-                                onSetSyncMode = viewModel::setSyncMode,
-                                onSetConflictPolicy = viewModel::setConflictPolicy,
-                                onTriggerSync = viewModel::triggerSync,
-                                onSimulateConflict = viewModel::simulateConflict,
-                                onClearSyncedOutbox = viewModel::clearSyncedOutbox,
-                                onToggleDocCache = viewModel::toggleDocumentCache,
-                                onOpenXlsxPicker = openXlsxLoader,
-                            )
+                            MainTab.MARKETING -> {
+                                val currentProject = projects.firstOrNull { it.id == selectedProjectId } ?: projects.firstOrNull()
+                                MarketingScreen(
+                                    project = currentProject,
+                                    atlasState = atlasState,
+                                    logicalNodes = logicalNodes,
+                                    indicators = indicators,
+                                    grants = grants,
+                                    budgetAllocations = budgetAllocations,
+                                    expenses = expenses,
+                                    fieldRecords = fieldRecords,
+                                    securityControls = securityControls,
+                                    onUpdateAtlas = viewModel::updateAtlasWorkspace,
+                                    onNotify = viewModel::notifyBanner,
+                                )
+                            }
 
                             MainTab.FINANZAS -> FinanceScreen(
                                 hasActiveOrg = activeOrgId != null,
@@ -341,21 +348,66 @@ fun SendaAppRoot(viewModel: SendaViewModel = viewModel()) {
                                 onOpenXlsxPicker = openXlsxLoader,
                             )
 
-                            MainTab.SEGURIDAD -> SecurityScreen(
-                                activeRole = activeRole,
-                                mfaVerified = mfaVerified,
-                                controls = securityControls,
-                                auditLogs = auditLogs,
-                                onSelectRole = viewModel::selectRole,
-                                onVerifyMfa = viewModel::verifyMfa,
-                                onLockMfa = viewModel::lockMfa,
-                                onToggleControl = viewModel::toggleSecurityControl,
-                                onAddCustomControl = viewModel::addCustomSecurityControl,
-                            )
+                            MainTab.IDI -> {
+                                val currentProject = projects.firstOrNull { it.id == selectedProjectId } ?: projects.firstOrNull()
+                                InnovationAndEvalScreen(
+                                    hasActiveOrg = activeOrgId != null,
+                                    project = currentProject,
+                                    atlasState = atlasState,
+                                    logicalNodes = logicalNodes,
+                                    indicators = indicators,
+                                    measurements = measurements,
+                                    alerts = alerts,
+                                    selectedIndicatorFilter = selectedIndicatorFilter,
+                                    grants = grants,
+                                    budgetAllocations = budgetAllocations,
+                                    expenses = expenses,
+                                    fieldRecords = fieldRecords,
+                                    securityControls = securityControls,
+                                    onUpdateAtlas = viewModel::updateAtlasWorkspace,
+                                    onSelectIndicatorFilter = viewModel::setIndicatorFilter,
+                                    onCreateIndicator = viewModel::createIndicator,
+                                    onRecordMeasurement = viewModel::recordMeasurement,
+                                    onResolveAlert = viewModel::resolveAlert,
+                                    onOpenXlsxPicker = openXlsxLoader,
+                                    onNotify = viewModel::notifyBanner,
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+
+        if (showSecuritySheet) {
+            SecuritySheetDialog(
+                activeRole = activeRole,
+                mfaVerified = mfaVerified,
+                controls = securityControls,
+                auditLogs = auditLogs,
+                onSelectRole = viewModel::selectRole,
+                onVerifyMfa = viewModel::verifyMfa,
+                onLockMfa = viewModel::lockMfa,
+                onToggleControl = viewModel::toggleSecurityControl,
+                onAddCustomControl = viewModel::addCustomSecurityControl,
+                onDismiss = { showSecuritySheet = false },
+            )
+        }
+
+        if (showLibrarySheet) {
+            LibrarySheetDialog(
+                orgCount = organizations.size,
+                projectCount = projects.size,
+                indicatorCount = indicators.size,
+                recordCount = fieldRecords.size,
+                grantCount = grants.size,
+                onOpenBundledWorkbook = openBundledWorkbook,
+                onDownloadBundledXlsx = {
+                    downloadBundledXlsxLauncher.launch("plataforma-seguimiento-evaluacion-completo.xlsx")
+                },
+                onOpenXlsxPicker = openXlsxLoader,
+                onDismiss = { showLibrarySheet = false },
+            )
         }
 
         if (showXlsxLoader) {
@@ -382,6 +434,7 @@ fun SendaAppRoot(viewModel: SendaViewModel = viewModel()) {
                 onImportSheet = { sheetIdx ->
                     importTarget = workbook to sheetIdx
                 },
+                onNotify = viewModel::notifyBanner,
                 onDismiss = { viewingWorkbook = null },
             )
         }
@@ -421,23 +474,9 @@ private fun TabIcon(
 ) {
     val icon = when (tab) {
         MainTab.IMPACTO -> if (selected) Icons.Filled.Public else Icons.Outlined.Public
-        MainTab.INDICADORES -> if (selected) Icons.Filled.Assessment else Icons.Outlined.Assessment
-        MainTab.CAMPO -> if (selected) Icons.Filled.EditNote else Icons.Outlined.EditNote
+        MainTab.MARKETING -> if (selected) Icons.Filled.Campaign else Icons.Outlined.Campaign
         MainTab.FINANZAS -> if (selected) Icons.Filled.AccountBalance else Icons.Outlined.AccountBalance
-        MainTab.SEGURIDAD -> if (selected) Icons.Filled.Security else Icons.Outlined.Security
+        MainTab.IDI -> if (selected) Icons.Filled.Science else Icons.Outlined.Science
     }
-
-    if (tab == MainTab.CAMPO && pendingCount > 0) {
-        BadgedBox(
-            badge = {
-                Badge {
-                    Text(pendingCount.toString())
-                }
-            },
-        ) {
-            Icon(imageVector = icon, contentDescription = tab.title)
-        }
-    } else {
-        Icon(imageVector = icon, contentDescription = tab.title)
-    }
+    Icon(imageVector = icon, contentDescription = tab.title)
 }

@@ -140,7 +140,7 @@ fun FinanceScreen(
             item {
                 SendaCard(containerColor = AmberSoft) {
                     Text(
-                        text = "Primero crea una Organización en la pestaña 'Impacto' para habilitar la contabilidad aislada de subvenciones.",
+                        text = "Primero crea una Organización en la pestaña 'Proyectos' para habilitar la contabilidad aislada de subvenciones.",
                         style = MaterialTheme.typography.bodySmall,
                         color = AmberAlert,
                     )

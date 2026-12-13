@@ -29,6 +29,29 @@ class SendaRepository(private val dao: SendaDao) {
     fun expenses(orgId: String): Flow<List<ExpenseEntity>> = dao.observeExpenses(orgId)
     fun syncOutbox(orgId: String): Flow<List<SyncOutboxEntity>> = dao.observeSyncOutbox(orgId)
     fun auditLogs(orgId: String): Flow<List<AuditLogEntity>> = dao.observeAuditLogs(orgId)
+    fun observeAtlasWorkspace(projectId: String): Flow<AtlasWorkspaceEntity?> =
+        dao.observeAtlasWorkspace(projectId)
+
+    suspend fun saveAtlasWorkspace(orgId: String, projectId: String, payloadJson: String) {
+        dao.upsertAtlasWorkspace(
+            AtlasWorkspaceEntity(
+                projectId = projectId,
+                organizationId = orgId,
+                payloadJson = payloadJson,
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+    }
+
+    suspend fun resetAtlasWorkspace(
+        orgId: String,
+        projectId: String,
+        actor: String,
+        roleLabel: String,
+    ) {
+        dao.deleteAtlasWorkspace(projectId)
+        logAuditEvent(orgId, actor, roleLabel, "ATLAS_REINICIADO", "Guía Atlas del proyecto $projectId")
+    }
 
     suspend fun ensureChecklistInitialized() {
         if (dao.countSecurityControls() == 0) {

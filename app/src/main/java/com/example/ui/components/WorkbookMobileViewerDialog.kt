@@ -63,15 +63,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.ui.platform.LocalContext
 import com.example.data.ParsedSheet
 import com.example.data.ParsedWorkbook
 import com.example.data.SheetBlock
+import com.example.data.XlsxWorkbookExporter
 import com.example.ui.theme.AmberAlert
 import com.example.ui.theme.AmberSoft
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.CrimsonSoft
 import com.example.ui.theme.EmeraldSoft
 import com.example.ui.theme.EmeraldVerified
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -82,6 +92,7 @@ fun WorkbookMobileViewerDialog(
     hasActiveOrg: Boolean,
     onQuickCreateOrg: (name: String, taxId: String, sector: String) -> Unit,
     onImportSheet: (sheetIdx: Int) -> Unit,
+    onNotify: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     var selectedSheetIdx by remember(workbook) { mutableIntStateOf(0) }
@@ -89,6 +100,32 @@ fun WorkbookMobileViewerDialog(
     var showCreateOrgPrompt by remember { mutableStateOf(false) }
     val chipListState = rememberLazyListState()
     val bodyListState = rememberLazyListState()
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    val suggestedXlsxName = remember(workbook.fileName) {
+        val base = workbook.fileName.substringBeforeLast('.').ifBlank { "libro_senda" }
+        "$base.xlsx"
+    }
+
+    val saveXlsxLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(XlsxWorkbookExporter.XLSX_MIME_TYPE),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        XlsxWorkbookExporter.writeParsedWorkbookAsXlsx(workbook, out)
+                    } ?: error("No se pudo escribir el archivo .xlsx")
+                }
+            }.onSuccess {
+                onNotify("Excel descargado: $suggestedXlsxName (${workbook.sheets.size} hojas)")
+            }.onFailure { err ->
+                onNotify(err.message ?: "Error al descargar el Excel")
+            }
+        }
+    }
 
     val safeSheetIdx = selectedSheetIdx.coerceIn(0, (workbook.sheets.lastIndex).coerceAtLeast(0))
     val activeSheet = workbook.sheets.getOrNull(safeSheetIdx)
@@ -144,6 +181,32 @@ fun WorkbookMobileViewerDialog(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            IconButton(
+                                onClick = { saveXlsxLauncher.launch(suggestedXlsxName) },
+                                modifier = Modifier.testTag("viewer_download_xlsx_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Download,
+                                    contentDescription = "Descargar Excel (.xlsx)",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    runCatching {
+                                        XlsxWorkbookExporter.shareWorkbookViaIntent(context, workbook, suggestedXlsxName)
+                                    }.onFailure {
+                                        onNotify("No se pudo abrir el selector para compartir.")
+                                    }
+                                },
+                                modifier = Modifier.testTag("viewer_share_xlsx_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Share,
+                                    contentDescription = "Compartir Excel (.xlsx)",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                             if (activeSheet != null && activeSheet.rows.isNotEmpty()) {
                                 FilledTonalButton(
                                     onClick = {
@@ -153,7 +216,7 @@ fun WorkbookMobileViewerDialog(
                                             showCreateOrgPrompt = true
                                         }
                                     },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                     modifier = Modifier.testTag("viewer_import_tab_btn"),
                                 ) {
                                     Icon(

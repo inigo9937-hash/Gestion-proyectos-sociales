@@ -53,8 +53,9 @@ class SendaTypeConverters {
         SyncOutboxEntity::class,
         SecurityControlEntity::class,
         AuditLogEntity::class,
+        AtlasWorkspaceEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 @TypeConverters(SendaTypeConverters::class)

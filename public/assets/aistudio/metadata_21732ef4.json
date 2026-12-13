@@ -1,0 +1,6 @@
+{
+  "name": "Atlas de Proyectos Sociales",
+  "description": "Guía interactiva y taller operativo para diseñar, presupuestar, comunicar y dirigir proyectos sociales desde sus cuatro áreas clave.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

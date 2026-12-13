@@ -178,6 +178,15 @@ interface SendaDao {
     @Insert
     suspend fun insertAuditLog(log: AuditLogEntity)
 
+    @Query("SELECT * FROM atlas_workspaces WHERE projectId = :projectId LIMIT 1")
+    fun observeAtlasWorkspace(projectId: String): Flow<AtlasWorkspaceEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAtlasWorkspace(entity: AtlasWorkspaceEntity)
+
+    @Query("DELETE FROM atlas_workspaces WHERE projectId = :projectId")
+    suspend fun deleteAtlasWorkspace(projectId: String)
+
     @Transaction
     suspend fun saveFieldRecordWithOutbox(
         record: FieldRecordEntity,
