@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.TableView
 import androidx.compose.material3.Button
@@ -186,8 +187,8 @@ fun LibrarySheetDialog(
                         Spacer(modifier = Modifier.height(8.dp))
                         listOf(
                             "Organizaciones y Proyectos" to "$orgCount org(s) · $projectCount proyecto(s)",
-                            "Indicadores configurados" to "$indicatorCount indicador(es)",
-                            "Registros de campo" to "$recordCount captura(s)",
+                            "Indicadores SMART" to "$indicatorCount indicador(es)",
+                            "Registros importados" to "$recordCount registro(s)",
                             "Subvenciones registradas" to "$grantCount subvención(es)",
                         ).forEach { (k, v) ->
                             Row(
@@ -204,6 +205,35 @@ fun LibrarySheetDialog(
                                 )
                             }
                         }
+                    }
+                }
+
+                item {
+                    SendaCard(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.28f),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Lock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Privacidad y Datos en el Dispositivo",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "• Almacenamiento 100% local: toda la información de tus organizaciones, proyectos, presupuestos e indicadores se guarda únicamente en la base de datos privada de este dispositivo.\n" +
+                                "• Sin publicidad ni rastreadores: la aplicación es gratuita, no incluye anuncios ni comparte analíticas con terceros.\n" +
+                                "• Acceso puntual a archivos: solo accede a los archivos .xlsx o .csv que elijas manualmente mediante el selector oficial de Android para importar o exportar.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

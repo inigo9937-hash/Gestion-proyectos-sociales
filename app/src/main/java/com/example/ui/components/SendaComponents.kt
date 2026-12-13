@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MenuBook
@@ -28,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,11 +48,8 @@ import com.example.ui.theme.EmeraldVerified
 
 @Composable
 fun SendaTopStatusBar(
-    isOfflineMode: Boolean,
-    pendingOutboxCount: Int,
     activeRole: UserRole,
     mfaVerified: Boolean,
-    onToggleOffline: () -> Unit,
     onOpenSecurity: () -> Unit,
     onOpenWorkbook: () -> Unit,
 ) {
@@ -88,28 +84,29 @@ fun SendaTopStatusBar(
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(50))
                         .clickable { onOpenWorkbook() }
                         .testTag("top_bar_workbook_btn"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             imageVector = Icons.Filled.MenuBook,
                             contentDescription = "Ver libro de 18 hojas",
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(15.dp),
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = "Libro",
                             style = MaterialTheme.typography.labelMedium,
@@ -122,69 +119,26 @@ fun SendaTopStatusBar(
                     shape = RoundedCornerShape(50),
                     color = if (mfaVerified) EmeraldSoft else MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(50))
                         .clickable { onOpenSecurity() }
                         .testTag("mfa_status_pill"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             imageVector = if (mfaVerified) Icons.Filled.LockOpen else Icons.Filled.Lock,
-                            contentDescription = "Estado MFA",
+                            contentDescription = "Seguridad RBAC y MFA",
                             tint = if (mfaVerified) EmeraldVerified else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(15.dp),
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = if (mfaVerified) "MFA" else "RBAC",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (mfaVerified) EmeraldVerified else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (isOfflineMode) {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        if (isOfflineMode) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)
-                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                    ),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .clickable { onToggleOffline() }
-                        .testTag("offline_mode_toggle"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = if (isOfflineMode) Icons.Filled.CloudOff else Icons.Filled.CloudDone,
-                            contentDescription = if (isOfflineMode) "Modo sin conexión" else "En línea",
-                            tint = if (isOfflineMode) {
-                                MaterialTheme.colorScheme.onTertiaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            },
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isOfflineMode) "Offline ($pendingOutboxCount)" else "Online ($pendingOutboxCount)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isOfflineMode) {
-                                MaterialTheme.colorScheme.onTertiaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            },
                         )
                     }
                 }

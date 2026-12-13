@@ -94,7 +94,6 @@ fun SendaAppRoot(viewModel: SendaViewModel = viewModel()) {
     val organizations by viewModel.organizations.collectAsStateWithLifecycle()
     val activeOrgId by viewModel.activeOrgId.collectAsStateWithLifecycle()
     val selectedProjectId by viewModel.activeProjectId.collectAsStateWithLifecycle()
-    val isOfflineMode by viewModel.isOfflineMode.collectAsStateWithLifecycle()
     val activeRole by viewModel.activeRole.collectAsStateWithLifecycle()
     val mfaVerified by viewModel.mfaVerified.collectAsStateWithLifecycle()
     val ethicsFramework by viewModel.ethicsFramework.collectAsStateWithLifecycle()
@@ -123,7 +122,6 @@ fun SendaAppRoot(viewModel: SendaViewModel = viewModel()) {
     val syncOutbox by viewModel.syncOutbox.collectAsStateWithLifecycle()
     val securityControls by viewModel.securityControls.collectAsStateWithLifecycle()
     val auditLogs by viewModel.auditLogs.collectAsStateWithLifecycle()
-    val pendingOutboxCount by viewModel.pendingOutboxCount.collectAsStateWithLifecycle()
     val atlasState by viewModel.activeAtlasState.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
@@ -221,11 +219,8 @@ fun SendaAppRoot(viewModel: SendaViewModel = viewModel()) {
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 SendaTopStatusBar(
-                    isOfflineMode = isOfflineMode,
-                    pendingOutboxCount = pendingOutboxCount,
                     activeRole = activeRole,
                     mfaVerified = mfaVerified,
-                    onToggleOffline = viewModel::toggleOfflineMode,
                     onOpenSecurity = { showSecuritySheet = true },
                     onOpenWorkbook = { showLibrarySheet = true },
                 )
@@ -238,7 +233,7 @@ fun SendaAppRoot(viewModel: SendaViewModel = viewModel()) {
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { activeTab = tab },
-                                icon = { TabIcon(tab = tab, selected = selected, pendingCount = pendingOutboxCount) },
+                                icon = { TabIcon(tab = tab, selected = selected) },
                                 label = {
                                     Text(
                                         text = tab.title,
@@ -265,7 +260,7 @@ fun SendaAppRoot(viewModel: SendaViewModel = viewModel()) {
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { activeTab = tab },
-                                icon = { TabIcon(tab = tab, selected = selected, pendingCount = pendingOutboxCount) },
+                                icon = { TabIcon(tab = tab, selected = selected) },
                                 label = { Text(tab.title) },
                                 modifier = Modifier.testTag("rail_${tab.name.lowercase()}"),
                             )
@@ -470,7 +465,6 @@ private fun resolveDisplayName(context: Context, uri: Uri): String {
 private fun TabIcon(
     tab: MainTab,
     selected: Boolean,
-    pendingCount: Int,
 ) {
     val icon = when (tab) {
         MainTab.IMPACTO -> if (selected) Icons.Filled.Public else Icons.Outlined.Public
