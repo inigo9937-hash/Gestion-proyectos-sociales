@@ -196,6 +196,52 @@ fun ImpactScreen(
             }
         }
 
+        // Libro de 18 hojas y carga Excel — visible arriba en portada
+        item {
+            SendaCard(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Libro de Especificación (18 hojas)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "Consulta todas las pestañas en tarjetas adaptadas al móvil o importa tus datos.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = onOpenBundledWorkbook,
+                    modifier = Modifier.fillMaxWidth().testTag("open_bundled_portada_btn"),
+                ) {
+                    Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Ver libro de 18 hojas en móvil")
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = onOpenXlsxPicker,
+                    modifier = Modifier.fillMaxWidth().testTag("open_xlsx_portada_btn"),
+                ) {
+                    Icon(Icons.Filled.TableView, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Cargar otro Excel (.xlsx / .csv) o Pegar")
+                }
+            }
+        }
+
         // Manual de instrucciones en Lectura Fácil en la portada
         item {
             EasyReadManualCard()
@@ -237,24 +283,6 @@ fun ImpactScreen(
                             )
                         }
                     }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                FilledTonalButton(
-                    onClick = onOpenBundledWorkbook,
-                    modifier = Modifier.fillMaxWidth().testTag("open_bundled_portada_btn"),
-                ) {
-                    Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Ver libro de 18 hojas en móvil (.csv)")
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = onOpenXlsxPicker,
-                    modifier = Modifier.fillMaxWidth().testTag("open_xlsx_portada_btn"),
-                ) {
-                    Icon(Icons.Filled.TableView, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Cargar otro Excel (.xlsx / .csv) o Pegar")
                 }
             }
         }

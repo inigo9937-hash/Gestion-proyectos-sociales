@@ -204,6 +204,7 @@ fun SendaAppRoot(viewModel: SendaViewModel = viewModel()) {
                     mfaVerified = mfaVerified,
                     onToggleOffline = viewModel::toggleOfflineMode,
                     onOpenSecurity = { activeTab = MainTab.SEGURIDAD },
+                    onOpenWorkbook = openBundledWorkbook,
                 )
             },
             bottomBar = {

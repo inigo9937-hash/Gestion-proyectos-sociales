@@ -148,7 +148,7 @@ private val easyReadChapters = listOf(
 fun EasyReadManualCard(
     modifier: Modifier = Modifier,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(true) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var selectedChapterIdx by rememberSaveable { mutableIntStateOf(0) }
     var showAllChapters by rememberSaveable { mutableStateOf(false) }
 
